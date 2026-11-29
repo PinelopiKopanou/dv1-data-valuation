@@ -1,0 +1,65 @@
+import numpy as np
+from opendataval.dataloader import DataFetcher, Register
+from src.config import DATASETS, VALID_COUNT, TEST_COUNT
+
+DATA_SEED = 42  # Σταθερός σπόρος για train/valid/test split & label noise
+
+# Fix για bug του opendataval==1.3.0: όταν φορτώνει cached cifar10-embeddings,
+# επιστρέφει τα labels ως Python list αντί για numpy array.
+_patched = False
+for _cls in (Register, DataFetcher):
+    for _val in vars(_cls).values():
+        if isinstance(_val, dict) and "cifar10-embeddings" in _val:
+            _reg = _val["cifar10-embeddings"]
+            if getattr(_reg, "label_transform", None) is not None:
+                _orig = _reg.label_transform
+                _reg.label_transform = lambda lab, _fn=_orig: _fn(np.asarray(lab))
+                _patched = True
+                break
+    if _patched:
+        break
+
+
+def _shape_of(x) -> tuple:
+    if hasattr(x, "shape"):
+        return tuple(x.shape)
+    first = x[0]
+    inner = tuple(first.shape) if hasattr(first, "shape") else ()
+    return (len(x),) + inner
+
+
+def load_dataset(
+    dataset_name: str,
+    train_count: int,
+    noise_rate: float,
+    valid_count: int = VALID_COUNT,
+    test_count: int = TEST_COUNT,
+    data_seed: int = DATA_SEED,
+) -> DataFetcher:
+    """Φορτώνει dataset με σταθερό split και mix_labels θόρυβο."""
+    fetcher = DataFetcher.setup(
+        dataset_name=dataset_name,
+        force_download=False,
+        random_state=data_seed,
+        train_count=train_count,
+        valid_count=valid_count,
+        test_count=test_count,
+        add_noise="mix_labels",
+        noise_kwargs={"noise_rate": noise_rate},
+    )
+    return fetcher
+
+
+if __name__ == "__main__":
+    print("=== Έλεγχος και των 3 datasets (N=500, noise=10%) ===")
+    for name in DATASETS:
+        print(f"\nΦόρτωση: {name} ...")
+        fetcher = load_dataset(name, train_count=500, noise_rate=0.10)
+        x_tr, y_tr, x_va, y_va, x_te, y_te = fetcher.datapoints
+        noisy_idx = np.asarray(fetcher.noisy_train_indices)
+        total_samples = len(fetcher.covar)
+        print(
+            f"[OK] {name} | total={total_samples} | "
+            f"x_train={_shape_of(x_tr)} | y_train={_shape_of(y_tr)} | "
+            f"noisy={len(noisy_idx)}/{len(x_tr)} ({len(noisy_idx)/len(x_tr):.1%})"
+        )

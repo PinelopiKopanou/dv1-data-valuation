@@ -9,7 +9,7 @@ WARMUP_RUNS = 1
 DATASETS = [
     "electricity",
     "2dplanes",
-    "cifar10-embedding",
+    "cifar10-embeddings",
 ]
 
 # Μεγέθη training set
