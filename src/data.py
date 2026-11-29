@@ -1,7 +1,8 @@
 import numpy as np
 import torch
+from sklearn.decomposition import PCA
 from opendataval.dataloader import DataFetcher, Register
-from src.config import DATASETS, VALID_COUNT, TEST_COUNT
+from src.config import DATASETS, VALID_COUNT, TEST_COUNT, PCA_DIM
 
 DATA_SEED = 42  # Σταθερός σπόρος για train/valid/test split & label noise
 
@@ -37,6 +38,18 @@ def _materialize_tensor(x):
     return torch.stack([torch.as_tensor(x[i]) for i in range(len(x))], dim=0).float()
 
 
+def _apply_pca(x_tr, x_va, x_te, n_components, seed):
+    """PCA με fit ΜΟΝΟ στο train set, μετά transform σε train/valid/test."""
+    pca = PCA(n_components=n_components, random_state=seed)
+    pca.fit(x_tr.numpy())
+
+    def _tf(x):
+        return torch.as_tensor(pca.transform(x.numpy()), dtype=torch.float32)
+
+    explained = float(pca.explained_variance_ratio_.sum())
+    return _tf(x_tr), _tf(x_va), _tf(x_te), explained
+
+
 def load_dataset(
     dataset_name: str,
     train_count: int,
@@ -68,6 +81,12 @@ def load_dataset(
             _materialize_tensor(y_te),
         )
         fetcher.__class__ = _TensorDataFetcher
+
+    if dataset_name == "cifar10-embeddings":
+        x_tr, y_tr, x_va, y_va, x_te, y_te = fetcher.datapoints
+        x_tr, x_va, x_te, explained = _apply_pca(x_tr, x_va, x_te, PCA_DIM, data_seed)
+        fetcher._cached_datapoints = (x_tr, y_tr, x_va, y_va, x_te, y_te)
+        fetcher.pca_explained_variance = explained
 
     return fetcher
 

@@ -20,3 +20,35 @@
 - **Warm-up:** 1 εκτέλεση που απορρίπτεται (warm run)
 - **Στατιστικά:** Διάμεσος (median) + 95% Confidence Interval (ή std)
 - **Utility Model:** Logistic Regression (`sklogreg`, κοινό για όλες τις μεθόδους)
+
+## 4. Δεδομένα & Προεπεξεργασία
+- **Split:** σταθερό με `DATA_SEED=42` για όλες τις μεθόδους. Valid = 500, Test = 1000 σημεία.
+- **Θόρυβος:** `mix_labels` του OpenDataVal (κάθε αλλοιωμένη ετικέτα αλλάζει σίγουρα σε άλλη κλάση).
+  Τα noisy indices είναι γνωστά (`fetcher.noisy_train_indices`).
+- **Seeds μεθόδων** `[42, 123, 999]`: αλλάζουν ΜΟΝΟ την τυχαιότητα της μεθόδου, όχι το split/θόρυβο.
+- **CIFAR10 embeddings:** ResNet50 (ImageNet weights), 2048-d, υπολογισμένα μία φορά
+  με `precompute_cifar10.py` (CPU). Τα πειράματα δεν χρειάζονται GPU.
+- **PCA 2048→64** στο cifar10 (fit ΜΟΝΟ στο train, transform σε valid/test).
+  Explained variance = 63.9%. Λόγος: χρόνος fit (n=2000) από ~16.3 s → ~0.23 s.
+- **Patch στο opendataval 1.3.0** (`src/data.py`): τα labels του cifar10 επιστρέφονταν ως list → μετατροπή σε numpy.
+
+## 5. Ρυθμίσεις μεθόδων (non-default / σημαντικές)
+- **Utility:** `sklogreg` = sklearn LogisticRegression με defaults (max_iter=100), μετρική = accuracy στο validation.
+  Αν ένα υποσύνολο δεν περιέχει όλες τις κλάσεις → DummyClassifier (most frequent). Μετράει κι αυτό ως utility evaluation.
+- **TMC-Shapley:** `GrTMCSampler` με `gr_threshold=0` ώστε να τρέχει ακριβώς N μεταθέσεις (χωρίς πρόωρο σταμάτημα),
+  `min_cardinality=5`. Truncation του opendataval: σταματά τη μετάθεση μετά από 10 διαδοχικά ~μηδενικά increments
+  (διαφορετικό από τον κανόνα των Ghorbani & Zou → να αναφερθεί).
+- **KNN-Shapley:** κλειστός τύπος, k=10. ΔΕΝ χρησιμοποιεί logistic regression (εξαίρεση στο «ίδιο utility model»).
+- **LOO & KNN-Shapley είναι ντετερμινιστικές** → Spearman μεταξύ seeds = 1 (αναμενόμενο, όχι σφάλμα).
+
+## 6. Μετρήσεις χρόνου ανά fit (n=2000, fit+predict)
+| dataset | ms/fit @500 | ms/fit @2000 |
+|---|---|---|
+| electricity | 11.6 | 55.1 |
+| 2dplanes | 6.0 | 56.1 |
+| cifar10 (PCA 64) | 73.8 | 231.5 |
+
+## 7. Ανοιχτά (θα συμπληρωθούν)
+- Validation set: καθαρό ή με θόρυβο; (βήμα 2)
+- Μέτρηση χρόνου ΧΩΡΙΣ tracemalloc, μνήμη χωριστά (βήμα 3)
+- Τελικός αριθμός μεταθέσεων TMC / ποια runs χωράνε στο budget (βήμα 4)

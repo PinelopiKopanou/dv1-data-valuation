@@ -26,3 +26,6 @@ NOISE_RATES = [0.05, 0.10, 0.20]
 # Παράμετροι TMC-Shapley
 TMC_PERMUTATIONS = 200
 TMC_CONVERGENCE_CHECKPOINTS = [20, 40, 60, 80, 100, 120, 150, 200]
+
+# Μείωση διαστάσεων για τα embeddings (2048 -> 64), fit μόνο στο train set
+PCA_DIM = 64
