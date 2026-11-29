@@ -1,4 +1,5 @@
 import numpy as np
+import torch
 from opendataval.dataloader import DataFetcher, Register
 from src.config import DATASETS, VALID_COUNT, TEST_COUNT
 
@@ -20,12 +21,20 @@ for _cls in (Register, DataFetcher):
         break
 
 
-def _shape_of(x) -> tuple:
-    if hasattr(x, "shape"):
-        return tuple(x.shape)
-    first = x[0]
-    inner = tuple(first.shape) if hasattr(first, "shape") else ()
-    return (len(x),) + inner
+class _TensorDataFetcher(DataFetcher):
+    """Υποκλάση του DataFetcher που επιστρέφει υλοποιημένα torch.Tensor στο .datapoints."""
+
+    @property
+    def datapoints(self):
+        return self._cached_datapoints
+
+
+def _materialize_tensor(x):
+    if isinstance(x, torch.Tensor):
+        return x
+    if isinstance(x, np.ndarray):
+        return torch.as_tensor(x)
+    return torch.stack([torch.as_tensor(x[i]) for i in range(len(x))], dim=0).float()
 
 
 def load_dataset(
@@ -47,6 +56,19 @@ def load_dataset(
         add_noise="mix_labels",
         noise_kwargs={"noise_rate": noise_rate},
     )
+
+    x_tr, y_tr, x_va, y_va, x_te, y_te = fetcher.datapoints
+    if not isinstance(x_tr, torch.Tensor):
+        fetcher._cached_datapoints = (
+            _materialize_tensor(x_tr),
+            _materialize_tensor(y_tr),
+            _materialize_tensor(x_va),
+            _materialize_tensor(y_va),
+            _materialize_tensor(x_te),
+            _materialize_tensor(y_te),
+        )
+        fetcher.__class__ = _TensorDataFetcher
+
     return fetcher
 
 
@@ -60,6 +82,6 @@ if __name__ == "__main__":
         total_samples = len(fetcher.covar)
         print(
             f"[OK] {name} | total={total_samples} | "
-            f"x_train={_shape_of(x_tr)} | y_train={_shape_of(y_tr)} | "
+            f"x_train={tuple(x_tr.shape)} | y_train={tuple(y_tr.shape)} | "
             f"noisy={len(noisy_idx)}/{len(x_tr)} ({len(noisy_idx)/len(x_tr):.1%})"
         )
