@@ -2,6 +2,7 @@ import numpy as np
 import torch
 from sklearn.decomposition import PCA
 from opendataval.dataloader import DataFetcher, Register
+from opendataval.dataloader.noisify import mix_labels
 from src.config import DATASETS, VALID_COUNT, TEST_COUNT, PCA_DIM
 
 DATA_SEED = 42  # Σταθερός σπόρος για train/valid/test split & label noise
@@ -50,6 +51,14 @@ def _apply_pca(x_tr, x_va, x_te, n_components, seed):
     return _tf(x_tr), _tf(x_va), _tf(x_te), explained
 
 
+def _mix_train_labels_only(fetcher, noise_rate):
+    """Θόρυβος ΜΟΝΟ στο train: καλεί mix_labels και επαναφέρει καθαρό y_valid."""
+    clean_y_valid = np.array(fetcher.y_valid, copy=True)
+    out = mix_labels(fetcher, noise_rate=noise_rate)
+    out["y_valid"] = clean_y_valid
+    return out
+
+
 def load_dataset(
     dataset_name: str,
     train_count: int,
@@ -58,7 +67,7 @@ def load_dataset(
     test_count: int = TEST_COUNT,
     data_seed: int = DATA_SEED,
 ) -> DataFetcher:
-    """Φορτώνει dataset με σταθερό split και mix_labels θόρυβο."""
+    """Φορτώνει dataset με σταθερό split και mix_labels θόρυβο μόνο στο train set."""
     fetcher = DataFetcher.setup(
         dataset_name=dataset_name,
         force_download=False,
@@ -66,7 +75,7 @@ def load_dataset(
         train_count=train_count,
         valid_count=valid_count,
         test_count=test_count,
-        add_noise="mix_labels",
+        add_noise=_mix_train_labels_only,
         noise_kwargs={"noise_rate": noise_rate},
     )
 
