@@ -1,6 +1,8 @@
+import contextlib
+import threading
 import time
-import tracemalloc
 import numpy as np
+import psutil
 from opendataval.dataval import DataShapley, KNNShapley, LeaveOneOut
 from opendataval.dataval.margcontrib import GrTMCSampler
 from opendataval.model import ModelFactory
@@ -38,6 +40,34 @@ class _SafeTMCSampler(GrTMCSampler):
         return super()._compute_gr_statistic(samples)
 
 
+class _PeakRSSSampler:
+    """Μέγιστη μνήμη (RSS) της διεργασίας, με δειγματοληψία κάθε 10 ms σε νήμα παρασκηνίου."""
+
+    def __init__(self, interval: float = 0.01):
+        self.interval = interval
+        self._proc = psutil.Process()
+        self._stop = threading.Event()
+        self.baseline = 0
+        self.peak = 0
+
+    def _run(self):
+        while not self._stop.is_set():
+            self.peak = max(self.peak, self._proc.memory_info().rss)
+            self._stop.wait(self.interval)
+
+    def __enter__(self):
+        self.baseline = self._proc.memory_info().rss
+        self.peak = self.baseline
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self._stop.set()
+        self._thread.join()
+        self.peak = max(self.peak, self._proc.memory_info().rss)        
+
+
 def run_valuation(
     method: str,
     fetcher,
@@ -46,6 +76,7 @@ def run_valuation(
     tmc_perms: int = 200,
     tmc_gr_threshold: float = 0.0,
     return_perm_history: bool = False,
+    measure_memory: bool = False,
 ) -> dict:
     """
     Εκτελεί μία από τις 3 μεθόδους DV1 ('loo', 'knn_shapley', 'tmc_shapley')
@@ -75,20 +106,20 @@ def run_valuation(
     else:
         raise ValueError(f"Άγνωστη μέθοδος: {method}")
 
-    tracemalloc.start()
-    t0 = time.perf_counter()
-    with _FitCounter() as fit_counter:
+    # Μνήμη ΜΟΝΟ όταν ζητηθεί (π.χ. στο warm-up run), ώστε να μην επηρεάζει τον χρόνο
+    mem = _PeakRSSSampler() if measure_memory else contextlib.nullcontext()
+    with mem, _FitCounter() as fit_counter:
+        t0 = time.perf_counter()
         dv.train(**train_kwargs)
-    elapsed = time.perf_counter() - t0
-    _, peak_bytes = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
+        elapsed = time.perf_counter() - t0
 
     result = {
         "method": method,
         "seed": seed,
         "data_values": np.asarray(dv.data_values, dtype=np.float64).reshape(-1),
         "wall_time_sec": float(elapsed),
-        "peak_memory_mb": float(peak_bytes / (1024 * 1024)),
+        "peak_rss_mb": float(mem.peak / 2**20) if measure_memory else None,
+        "peak_delta_mb": float((mem.peak - mem.baseline) / 2**20) if measure_memory else None,
         "utility_evals": int(fit_counter.count),
     }
 
@@ -115,11 +146,11 @@ if __name__ == "__main__":
                 seed=42,
                 tmc_perms=5 if ds == "electricity" else 2,
                 return_perm_history=(m == "tmc_shapley"),
+                measure_memory=True,                
             )
             nl = noisy_label_metrics(res["data_values"], fetcher.noisy_train_indices)
             extra = f" | perm_history={res['perm_history'].shape}" if "perm_history" in res else ""
             print(
                 f"  [OK] {m:12s} | time={res['wall_time_sec']:.3f}s | "
-                f"mem={res['peak_memory_mb']:.2f}MB | evals={res['utility_evals']} | "
-                f"F1={nl['f1']:.3f}{extra}"
+                f"mem=+{res['peak_delta_mb']:.1f}MB | evals={res['utility_evals']} | "                f"F1={nl['f1']:.3f}{extra}"
             )

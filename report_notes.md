@@ -11,7 +11,7 @@
 - **Βασικές Βιβλιοθήκες:** `opendataval==1.3.0`, `scikit-learn==1.3.2`, `scipy==1.13.1`, `numpy==1.25.2`, `pandas==1.5.3`, `matplotlib==3.10.9`, `psutil==7.2.2`, `torch==2.1.2` (πλήρης λίστα στο `requirements.txt`)
 
 ## 2. Αναπαραγωγιμότητα (Reproducibility)
-- **Repository URL:** (θα μπει μόλις ανέβει στο GitHub/GitLab)
+- **Repository URL:** https://github.com/PinelopiKopanou/dv1-data-valuation
 - **Commit Hash / Tag:** (θα μπει στο τελικό submission)
 - **Fixed Random Seeds:** `[42, 123, 999]`
 
