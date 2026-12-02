@@ -16,10 +16,12 @@
 - **Fixed Random Seeds:** `[42, 123, 999]`
 
 ## 3. Μεθοδολογία Μετρήσεων
-- **Timing runs:** 5 επαναλήψεις ανά μέτρηση χρόνου
-- **Warm-up:** 1 εκτέλεση που απορρίπτεται (warm run)
-- **Στατιστικά:** Διάμεσος (median) + 95% Confidence Interval (ή std)
-- **Utility Model:** Logistic Regression (`sklogreg`, κοινό για όλες τις μεθόδους)
+- **Χρόνος & μνήμη χωριστά:** 1 warm-up run με `psutil` (δειγματοληψία RSS κάθε 10 ms → `peak_rss_mb`, `peak_delta_mb`, ο χρόνος του απορρίπτεται) + καθαρά timing runs χωρίς μέτρηση μνήμης.
+- **Επαναλήψεις χρόνου:** 5 runs σε όλα τα γρήγορα (`KNN-Shapley` παντού, `LOO` σε `n=500` και tabular `n=2000`, `TMC` σε tabular `n=500`), 3 runs (τα 3 seeds) στα βαριά `TMC` (`n=2000` και `cifar10 n=500`), 1 run στα βαριά ντετερμινιστικά `LOO` (`n=10000` και `cifar10 n=2000`).
+- **Μεταθέσεις TMC-Shapley:** 200 σε tabular `n=500` και στο dataset σύγκλισης (`electricity`, `n=2000`, `noise=10%`), 100 στο `cifar10 n=500`, 50 στα υπόλοιπα `n=2000`.
+- **Παράλληλη εκτέλεση:** 3 processes (1 ανά seed), με 1 thread το καθένα.
+- **Στατιστικά:** Διάμεσος (median) + 95% Confidence Interval (ή std).
+- **Utility Model:** Logistic Regression (`sklogreg`, κοινό για όλες τις μεθόδους εκτός `KNN-Shapley`).
 
 ## 4. Δεδομένα & Προεπεξεργασία
 - **Split:** σταθερό με `DATA_SEED=42` για όλες τις μεθόδους. Valid = 500, Test = 1000 σημεία.
