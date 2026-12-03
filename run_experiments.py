@@ -301,7 +301,7 @@ def run_all(smoke: bool = False, force: bool = False):
         else:
             tmc_perms = get_tmc_perms(ds, n, noise) if method == "tmc_shapley" else 0
             n_timing = get_timing_runs(method, ds, n)
-            eval_seeds = [42] if (method == "loo" and n in N_CHEAP_ONLY) else seeds
+            eval_seeds = [42] if (method == "loo" and n_timing == 1) else seeds
 
         print(
             f"[{idx}/{total}] RUN {stem} | tmc_perms={tmc_perms} | "
