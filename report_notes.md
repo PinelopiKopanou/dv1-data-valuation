@@ -16,7 +16,7 @@
 - **Fixed Random Seeds:** `[42, 123, 999]`
 
 ## 3. Μεθοδολογία Μετρήσεων
-- **Χρόνος & μνήμη χωριστά:** 1 warm-up run με `psutil` (δειγματοληψία RSS κάθε 10 ms → `peak_rss_mb`, `peak_delta_mb`, ο χρόνος του απορρίπτεται) + καθαρά timing runs χωρίς μέτρηση μνήμης.
+- **Χρόνος & μνήμη:** κάθε run σε νέα διεργασία (1 thread). Μνήμη με `psutil` (δειγματοληψία RSS κάθε 10 ms → `peak_rss_mb`, `peak_delta_mb`). Στα ελαφριά configs (5 timing runs): 1 warm-up run μετρά τη μνήμη και ο χρόνος του απορρίπτεται· ακολουθούν 5 καθαρά timing runs χωρίς μέτρηση μνήμης. Στα βαριά configs (λιγότερα από 5 timing runs): χωρίς warm-up, λόγω κόστους· τη μνήμη τη μετρά το 1ο timing run.
 - **Επαναλήψεις χρόνου:** 5 runs σε όλα τα γρήγορα (`KNN-Shapley` παντού, `LOO` σε `n=500` και tabular `n=2000`, `TMC` σε tabular `n=500`), 3 runs (τα 3 seeds) στα βαριά `TMC` (`n=2000` και `cifar10 n=500`), 1 run στα βαριά ντετερμινιστικά `LOO` (`n=10000` και `cifar10 n=2000`).
 - **Μεταθέσεις TMC-Shapley:** 200 σε tabular `n=500` και στο dataset σύγκλισης (`electricity`, `n=2000`, `noise=10%`), 100 στο `cifar10 n=500`, 50 στα υπόλοιπα `n=2000`.
 - **Παράλληλη εκτέλεση:** 3 processes (1 ανά seed), με 1 thread το καθένα.
