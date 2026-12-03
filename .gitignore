@@ -5,3 +5,5 @@ __pycache__/
 data_files/
 *.csv
 *.npy
+results/_tmp/
+results/smoke_runs/
