@@ -41,7 +41,8 @@
   Αν ένα υποσύνολο δεν περιέχει όλες τις κλάσεις → DummyClassifier (most frequent). Μετράει κι αυτό ως utility evaluation.
 - **TMC-Shapley:** `GrTMCSampler` με `gr_threshold=0` ώστε να τρέχει ακριβώς N μεταθέσεις (χωρίς πρόωρο σταμάτημα),
   `min_cardinality=5`. Truncation του opendataval: σταματά τη μετάθεση μετά από 10 διαδοχικά ~μηδενικά increments
-  (διαφορετικό από τον κανόνα των Ghorbani & Zou → να αναφερθεί).
+  (διαφορετικό από τον κανόνα των Ghorbani & Zou). Οι τελικές τιμές και τα checkpoints σύγκλισης υπολογίζονται
+  με τον ίδιο κλασικό Monte Carlo estimator (μέσος όρος marginal increments ανά μετάθεση, `perm_history[:k].mean(axis=0)`).
 - **KNN-Shapley:** κλειστός τύπος, k=10. ΔΕΝ χρησιμοποιεί logistic regression (εξαίρεση στο «ίδιο utility model»).
 - **LOO & KNN-Shapley είναι ντετερμινιστικές** → Spearman μεταξύ seeds = 1 (αναμενόμενο, όχι σφάλμα).
 

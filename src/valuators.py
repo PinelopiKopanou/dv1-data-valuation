@@ -113,20 +113,29 @@ def run_valuation(
         dv.train(**train_kwargs)
         elapsed = time.perf_counter() - t0
 
+    if method == "tmc_shapley":
+        # Κλασικός TMC-Shapley estimator (μέσος όρος ανά μετάθεση, Ghorbani & Zou 2019),
+        # ίδιος με τα checkpoints της καμπύλης σύγκλισης perm_history[:k].mean(axis=0)
+        perm_hist = np.asarray(
+            dv.sampler.marginal_increment_array_stack, dtype=np.float64
+        )
+        data_values = perm_hist.mean(axis=0).reshape(-1)
+    else:
+        perm_hist = None
+        data_values = np.asarray(dv.data_values, dtype=np.float64).reshape(-1)
+
     result = {
         "method": method,
         "seed": seed,
-        "data_values": np.asarray(dv.data_values, dtype=np.float64).reshape(-1),
+        "data_values": data_values,
         "wall_time_sec": float(elapsed),
         "peak_rss_mb": float(mem.peak / 2**20) if measure_memory else None,
         "peak_delta_mb": float((mem.peak - mem.baseline) / 2**20) if measure_memory else None,
         "utility_evals": int(fit_counter.count),
     }
 
-    if return_perm_history and method == "tmc_shapley":
-        result["perm_history"] = np.asarray(
-            dv.sampler.marginal_increment_array_stack, dtype=np.float64
-        )
+    if return_perm_history and perm_hist is not None:
+        result["perm_history"] = perm_hist
 
     return result
 
