@@ -65,13 +65,13 @@ def get_tmc_perms(dataset: str, n: int, noise_rate: float) -> int:
 
 
 def get_timing_runs(method: str, dataset: str, n: int) -> int:
-    """5 runs στα γρήγορα, 3 (=τα 3 seeds) στα βαριά TMC, 1 στα βαριά ντετερμινιστικά LOO."""
+    """5 runs στα γρήγορα, 3 (=τα 3 seeds, παράλληλα) στα βαριά TMC και LOO."""
     if method == "knn_shapley":
         return TIMING_RUNS
     if method == "loo":
         if n == 500 or (n == 2000 and dataset != "cifar10-embeddings"):
             return TIMING_RUNS
-        return 1
+        return 3
     if method == "tmc_shapley":
         if n == 500 and dataset != "cifar10-embeddings":
             return TIMING_RUNS
