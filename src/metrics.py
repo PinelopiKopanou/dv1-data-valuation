@@ -98,7 +98,7 @@ def point_removal_curve(
                 pred = np.full_like(y_te, unique_classes[0])
                 accs.append(float(accuracy_score(y_te, pred)))
                 continue
-            clf = LogisticRegression(max_iter=1000, random_state=random_state)
+            clf = LogisticRegression(max_iter=100, random_state=random_state)
             clf.fit(x_tr[keep_idx], y_keep)
             accs.append(float(accuracy_score(y_te, clf.predict(x_te))))
         return accs
