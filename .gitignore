@@ -7,3 +7,5 @@ data_files/
 *.npy
 results/_tmp/
 results/smoke_runs/
+results/run.log
+results/budget.txt
