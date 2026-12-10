@@ -30,8 +30,8 @@ from src.config import (
     SEEDS,
     TMC_CONVERGENCE_CHECKPOINTS,
     TIMING_RUNS,
-    get_timing_runs,
     get_tmc_perms,
+    is_heavy,
 )
 from src.data import load_dataset
 from src.metrics import (
@@ -185,6 +185,52 @@ def _compute_convergence(
     return {"checkpoints": valid_cps, "per_seed": per_seed, "aggregated": agg}
 
 
+def _extend_timing(
+    record: dict, stem: str, n_timing: int, tmp_dir: Path, out_npz: Path
+) -> dict:
+    """Συμπληρώνει τα timing runs που λείπουν σε υπάρχον αποτέλεσμα με ίδιες ρυθμίσεις."""
+    seeds = record["seeds"]
+    new_idx = list(range(record["timing"]["n_runs"], n_timing))
+    by_idx = {}
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        futures = {}
+        for i in new_idx:
+            s = seeds[i % len(seeds)]
+            fut = pool.submit(
+                _spawn_worker,
+                record["dataset"],
+                record["n"],
+                record["noise_rate"],
+                record["method"],
+                seed=s,
+                tmc_perms=record["tmc_perms"],
+                measure_memory=False,
+                return_perm_history=False,
+                tmp_dir=tmp_dir,
+                tag=f"{stem}_r{i}_s{s}",
+            )
+            futures[fut] = i
+        for fut in as_completed(futures):
+            by_idx[futures[fut]] = fut.result()
+    new = [by_idx[i] for i in new_idx]
+
+    # Ίδιο seed -> ίδιες τιμές: τα νέα runs μετρούν ακριβώς τον ίδιο υπολογισμό
+    with np.load(out_npz) as saved:
+        for r in new:
+            if not np.allclose(r["data_values"], saved[f"values_seed_{r['seed']}"]):
+                raise RuntimeError(f"{stem}: διαφορετικές τιμές για seed {r['seed']}")
+
+    times = record["timing"]["raw_sec"] + [r["wall_time_sec"] for r in new]
+    evals = record["utility_evals"]["raw"] + [r["utility_evals"] for r in new]
+    record["timing"] = {**summarize_timings(times), "raw_sec": times}
+    record["utility_evals"] = {
+        "raw": evals,
+        "mean": float(np.mean(evals)),
+        "median": float(np.median(evals)),
+    }
+    return record
+
+
 def _aggregate_all(runs_dir: Path, results_dir: Path):
     """Συγκεντρώνει όλα τα ολοκληρωμένα runs σε summary.json και summary.csv."""
     records = []
@@ -283,10 +329,6 @@ def run_all(smoke: bool = False, force: bool = False):
         out_json = runs_dir / f"{stem}.json"
         out_npz = runs_dir / f"{stem}.npz"
 
-        if out_json.exists() and not force:
-            print(f"[{idx}/{total}] SKIP (υπάρχει ήδη): {stem}")
-            continue
-
         is_conv = (
             (not smoke)
             and method == "tmc_shapley"
@@ -300,8 +342,24 @@ def run_all(smoke: bool = False, force: bool = False):
             eval_seeds = seeds
         else:
             tmc_perms = get_tmc_perms(ds, n, noise) if method == "tmc_shapley" else 0
-            n_timing = get_timing_runs(method, ds, n)
+            n_timing = TIMING_RUNS
             eval_seeds = seeds
+
+        # Υπάρχον αποτέλεσμα: SKIP αν είναι πλήρες, συμπλήρωση timing runs αν έχει
+        # ίδιες ρυθμίσεις αλλά λιγότερα runs, αλλιώς πλήρες ξανατρέξιμο.
+        if out_json.exists() and not force:
+            old = json.loads(out_json.read_text(encoding="utf-8"))
+            if old["tmc_perms"] == tmc_perms:
+                n_old = old["timing"]["n_runs"]
+                if n_old >= n_timing:
+                    print(f"[{idx}/{total}] SKIP (υπάρχει ήδη): {stem}")
+                    continue
+                print(f"[{idx}/{total}] EXTEND {stem} | timing_runs {n_old} -> {n_timing}")
+                record = _extend_timing(old, stem, n_timing, tmp_dir, out_npz)
+                out_json.write_text(json.dumps(record, indent=2), encoding="utf-8")
+                _aggregate_all(runs_dir, results_dir)
+                print(f"   -> time_med={record['timing']['median']:.2f}s")
+                continue
 
         print(
             f"[{idx}/{total}] RUN {stem} | tmc_perms={tmc_perms} | "
@@ -309,8 +367,8 @@ def run_all(smoke: bool = False, force: bool = False):
         )
 
         # 1. Warm-up + μνήμη μόνο στα ελαφριά configs (ο χρόνος του απορρίπτεται).
-        #    Στα βαριά (λιγότερα από TIMING_RUNS runs) τη μνήμη τη μετρά το 1ο timing run.
-        heavy = n_timing < TIMING_RUNS
+        #    Στα βαριά (is_heavy) τη μνήμη τη μετρά το 1ο timing run.
+        heavy = is_heavy(method, ds, n)
         warm = None
         if not heavy:
             warm = _spawn_worker(
