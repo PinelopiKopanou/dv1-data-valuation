@@ -1,8 +1,12 @@
+import ctypes
+import gc
 import numpy as np
 import torch
 from sklearn.decomposition import PCA
+from torch.utils.data import Subset
 from opendataval.dataloader import DataFetcher, Register
 from opendataval.dataloader.noisify import mix_labels
+from opendataval.dataloader.util import FolderDataset
 from src.config import DATASETS, VALID_COUNT, TEST_COUNT, PCA_DIM
 
 DATA_SEED = 42  # Σταθερός σπόρος για train/valid/test split & label noise
@@ -31,7 +35,25 @@ class _TensorDataFetcher(DataFetcher):
         return self._cached_datapoints
 
 
+def _materialize_folder_subset(sub: Subset) -> torch.Tensor:
+    """Subset ενός FolderDataset (cifar10 embeddings): κάθε batch αρχείο φορτώνεται μία φορά.
+
+    Η φόρτωση σημείο-σημείο ξαναδιαβάζει batches χιλιάδες φορές (cache 5 batches)
+    και φουσκώνει τη μνήμη της διεργασίας (~4.9 GB στο n=10000). Ίδια δεδομένα, ίδια σειρά.
+    """
+    ds, idx = sub.dataset, np.asarray(sub.indices)
+    sizes = np.asarray(ds.sizes)
+    batch_of = np.searchsorted(sizes, idx, side="right") - 1
+    out = torch.empty((len(idx), *ds.get_batch(0).shape[1:]), dtype=torch.float32)
+    for b in np.unique(batch_of):
+        pos = np.nonzero(batch_of == b)[0]
+        out[pos] = ds.get_batch(int(b))[idx[pos] - sizes[b]].float()
+    return out
+
+
 def _materialize_tensor(x):
+    if isinstance(x, Subset) and isinstance(x.dataset, FolderDataset):
+        return _materialize_folder_subset(x)
     if isinstance(x, torch.Tensor):
         return x
     if isinstance(x, np.ndarray):
@@ -96,6 +118,10 @@ def load_dataset(
         x_tr, x_va, x_te, explained = _apply_pca(x_tr, x_va, x_te, PCA_DIM, data_seed)
         fetcher._cached_datapoints = (x_tr, y_tr, x_va, y_va, x_te, y_te)
         fetcher.pca_explained_variance = explained
+        # Επιστροφή της προσωρινής μνήμης φόρτωσης/PCA στο λειτουργικό, ώστε η μέτρηση
+        # μνήμης της μεθόδου να μην «κρύβεται» σε ήδη δεσμευμένη μνήμη της διεργασίας
+        gc.collect()
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
 
     return fetcher
 
